@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.8 — 2026-12-05
+- Built on the newest Morphe versions (automatic): patcher 2.8.2, smali a68ae1212f, plugin 2.2.0 (Morphe CLI 2.6.3).
+  Before: patcher 2.8.2, smali a68ae1212f, plugin 2.1.2. No change to the patches themselves.
+- Tested before release on the current Stremio apps, patched as morphe-builder does: every patch applied,
+  with no warning about an older Morphe Patcher.
+
 ## 0.7.7 — 2026-12-04
 - Built on the newest Morphe versions (automatic): patcher 2.8.2, smali a68ae1212f, plugin 2.1.2 (Morphe CLI 2.6.3).
   Before: patcher 2.8.1, smali aee934e659, plugin 2.1.2. No change to the patches themselves.
