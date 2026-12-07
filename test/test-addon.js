@@ -53,8 +53,18 @@ function placeholder(job, k) { // results.js placeholderText/placeholderCues, ve
     return out.join('\n');
 }
 
+// GRID_FILE (auto-sync test): [[startMs, durMs], …] — the lines follow that irregular grid instead of every 2 s; version v is
+// moved by SHIFTS[v-1] ms but each line still names its TRUE start time (so a line drawn on time reads clock − start ≈ 0)
+const GRID = process.env.GRID_FILE ? JSON.parse(require('fs').readFileSync(process.env.GRID_FILE, 'utf8')) : null;
+const SHIFTS = String(process.env.SHIFTS || '').split(',').filter(Boolean).map(Number);
+
 function finished(k, word = 'الإدخال') { // a line every 2 s, 1.5 s long, naming its entry and its own start time
     const out = [];
+    if (GRID) {
+        const shift = SHIFTS[k - 1] || 0;
+        GRID.forEach(([t, d], i) => out.push(`${i + 1}\n${srtTime(Math.max(0, t + shift))} --> ${srtTime(Math.max(1, t + shift + d))}\n${word} ${DIGIT[k] || k} — سطر ${i + 1}\n${srtTime(t).replace(',', '.')}\n`));
+        return out.join('\n');
+    }
     for (let t = 0, i = 1; t < 600000; t += 2000, i++) {
         out.push(`${i}\n${srtTime(t)} --> ${srtTime(t + 1500)}\n${word} ${DIGIT[k] || k} — سطر ${i}\n${srtTime(t).replace(',', '.')}\n`);
     }
@@ -185,7 +195,7 @@ http.createServer((req, res) => {
     if (p === '/patch/v1/subtitle') {
         const src = String(url.searchParams.get('src') || '');
         const caps = String(url.searchParams.get('caps') || '').split(',');
-        const mm = /\/sub\/([^/?#]+)\/1\.srt\?u=1$/.exec(src);
+        const mm = /\/sub\/([^/?#]+)\/1\.srt\?u=1(?:&ssp=1)?$/.exec(src); // the patch asks with the address it plays (ssp=1)
         if (ONE && mm && caps.includes('follow') && caps.includes('versions')) {
             // like the addon (D77): already the best and nothing more to come → nothing new, at once
             // (also before Stremio's own fetch: nothing more is coming, so that fetch gets the final version)
@@ -245,10 +255,10 @@ http.createServer((req, res) => {
                 res.writeHead(416, { 'Content-Range': `bytes */${size}` });
                 return res.end();
             }
-            res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+            res.writeHead(206, { 'Content-Type': VIDEO.endsWith('.mkv') ? 'video/x-matroska' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
             return fs.createReadStream(VIDEO, { start: a, end: b }).pipe(res);
         }
-        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': size });
+        res.writeHead(200, { 'Content-Type': VIDEO.endsWith('.mkv') ? 'video/x-matroska' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': size });
         return fs.createReadStream(VIDEO).pipe(res);
     }
     // like the real addon: an unknown job's question gets the protocol's own stop

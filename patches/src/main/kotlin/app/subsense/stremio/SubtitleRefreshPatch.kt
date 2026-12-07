@@ -290,3 +290,61 @@ val appNamePatch = resourcePatch(
         }
     }
 }
+
+// ---------------------------------------------------------------- TEST ONLY: Stremio supporter (off by default)
+
+private const val SUPPORTER = "Lapp/subsense/stremio/SupporterTest;"
+
+/** Stremio's core reads its stored data through com.stremio.core.Storage (kept name); the app's implementation's get(String). */
+object StorageGetFingerprint : Fingerprint(
+    name = "get",
+    parameters = listOf(STRING),
+    custom = { _, classDef -> classDef.interfaces.contains("Lcom/stremio/core/Storage;") },
+)
+
+/** Core.dispatch(Action, Field): every action the app sends to the core (kept names, the core's JNI entry). */
+object CoreDispatchFingerprint : Fingerprint(
+    definingClass = "Lcom/stremio/core/Core;",
+    name = "dispatch",
+    parameters = listOf("Lcom/stremio/core/runtime/msg/Action;", "Lcom/stremio/core/Field;"),
+)
+
+@Suppress("unused")
+val supporterTestPatch = bytecodePatch(
+    name = "Supporter test",
+    description = "TEST ONLY. The core sees the logged-in account as a Stremio supporter (stored profile read with " +
+        "premium_expire in 2100, the API's user refresh dropped), so Stremio's automatic subtitle sync runs on a test account.",
+    default = false,
+) {
+    compatibleWith(STREMIO_TV)
+    dependsOn(media3BridgePatch)
+
+    execute {
+        val get = StorageGetFingerprint.method
+        val returns = get.implementation!!.instructions.withIndex()
+            .filter { it.value.opcode == Opcode.RETURN_OBJECT }
+            .map { it.index to (it.value as com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction).registerA }
+        if (returns.isEmpty()) throw PatchException("Storage.get: no return")
+        for ((i, r) in returns.reversed()) {
+            get.addInstructions(
+                i,
+                """
+                    invoke-static {p1, v$r}, $SUPPORTER->onStorageGet(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v$r
+                    check-cast v$r, Lcom/stremio/core/Storage${'$'}Result;
+                """,
+            )
+        }
+        CoreDispatchFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {p1}, $SUPPORTER->onDispatch(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object p1
+                if-nez p1, :go
+                return-void
+                :go
+                check-cast p1, Lcom/stremio/core/runtime/msg/Action;
+            """,
+        )
+    }
+}
